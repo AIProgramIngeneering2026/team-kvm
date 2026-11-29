@@ -243,3 +243,14 @@ def test_tool_not_executed_when_on_started_fails():
         dispatcher.dispatch(create_job(), on_started=fail)
 
     assert tool.received_input is None
+
+
+def test_dispatch_without_on_started_behaves_as_before():
+    tool = RecordingTool("extract_text", success_result())
+    dispatcher = create_dispatcher(tool)
+    job = create_job()
+
+    result = dispatcher.dispatch(job)
+
+    assert result.ok is True
+    assert job.status == JobStatus.DONE
