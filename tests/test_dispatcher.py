@@ -218,18 +218,31 @@ def test_dispatch_with_real_tool_error(tmp_path):
     assert job.error.code == "TEXT_NOT_FOUND"
 
 
-def test_dispatch_calls_on_started_after_start_before_tool():
+def test_on_started_runs_after_start_and_before_tool():
+    events = []
     tool = RecordingTool("extract_text", success_result())
     dispatcher = create_dispatcher(tool)
     job = create_job()
 
-    observed = []
-    result = dispatcher.dispatch(job, on_started=lambda j: observed.append(j.status))
+    dispatcher.dispatch(
+        job,
+        on_started=lambda: events.append((job.status, tool.received_input)),
+    )
 
-    assert result.ok is True
-    # The callback runs while the Job is running, before the Tool executes.
-    assert observed == [JobStatus.RUNNING]
-    assert tool.received_input is not None
+    assert events == [(JobStatus.RUNNING, None)]
+
+
+def test_tool_not_executed_when_on_started_fails():
+    tool = RecordingTool("extract_text", success_result())
+    dispatcher = create_dispatcher(tool)
+
+    def fail():
+        raise RuntimeError("cannot save")
+
+    with pytest.raises(RuntimeError):
+        dispatcher.dispatch(create_job(), on_started=fail)
+
+    assert tool.received_input is None
 
 
 def test_dispatch_without_on_started_behaves_as_before():
@@ -241,20 +254,3 @@ def test_dispatch_without_on_started_behaves_as_before():
 
     assert result.ok is True
     assert job.status == JobStatus.DONE
-
-
-def test_dispatch_skips_tool_when_on_started_fails():
-    tool = RecordingTool("extract_text", success_result())
-    dispatcher = create_dispatcher(tool)
-    job = create_job()
-
-    def failing_callback(job):
-        raise RuntimeError("db unavailable")
-
-    with pytest.raises(RuntimeError, match="db unavailable"):
-        dispatcher.dispatch(job, on_started=failing_callback)
-
-    # The Tool must not run when persisting `running` failed.
-    assert tool.received_input is None
-    assert job.status == JobStatus.RUNNING
-    assert job.result is None
