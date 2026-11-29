@@ -159,4 +159,3 @@ class Job:
                     "message": "Job execution was interrupted by a server restart.",
                     "details": [],
                 })
-
