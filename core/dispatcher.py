@@ -14,6 +14,7 @@ Lifecycle (see docs/architecture.md and ADR-0002):
 """
 
 from types import SimpleNamespace
+from typing import Callable
 
 from core.job import Job
 from core.registry import ToolRegistry
@@ -42,8 +43,12 @@ class Dispatcher:
     def __init__(self, registry: ToolRegistry):
         self._registry = registry
 
-    def dispatch(self, job: Job):
+    def dispatch(self, job: Job, on_started: Callable[[], None] | None = None):
         """Execute the Job with the Tool registered for its operation.
+
+        ``on_started`` is called after ``job.start()`` and before the Tool
+        runs, so the caller can persist ``running``. If it raises, the Tool
+        is not executed and the exception is propagated.
 
         Returns the ToolResult (or an error result for an unexpected
         exception). Raises UnknownOperationError when no Tool is
@@ -53,6 +58,8 @@ class Dispatcher:
         tool = self._registry.get(job.operation)
 
         job.start()
+        if on_started is not None:
+            on_started()
 
         try:
             result = tool.execute(_build_tool_input(job))

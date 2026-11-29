@@ -216,3 +216,41 @@ def test_dispatch_with_real_tool_error(tmp_path):
     assert job.status == JobStatus.FAILED
     assert isinstance(job.error, ToolError)
     assert job.error.code == "TEXT_NOT_FOUND"
+
+
+def test_on_started_runs_after_start_and_before_tool():
+    events = []
+    tool = RecordingTool("extract_text", success_result())
+    dispatcher = create_dispatcher(tool)
+    job = create_job()
+
+    dispatcher.dispatch(
+        job,
+        on_started=lambda: events.append((job.status, tool.received_input)),
+    )
+
+    assert events == [(JobStatus.RUNNING, None)]
+
+
+def test_tool_not_executed_when_on_started_fails():
+    tool = RecordingTool("extract_text", success_result())
+    dispatcher = create_dispatcher(tool)
+
+    def fail():
+        raise RuntimeError("cannot save")
+
+    with pytest.raises(RuntimeError):
+        dispatcher.dispatch(create_job(), on_started=fail)
+
+    assert tool.received_input is None
+
+
+def test_dispatch_without_on_started_behaves_as_before():
+    tool = RecordingTool("extract_text", success_result())
+    dispatcher = create_dispatcher(tool)
+    job = create_job()
+
+    result = dispatcher.dispatch(job)
+
+    assert result.ok is True
+    assert job.status == JobStatus.DONE
