@@ -49,6 +49,45 @@ class Job:
 
         self._history = [JobStatus.CREATED]
 
+    @classmethod
+    def restore(
+        cls,
+        *,
+        id: str,
+        operation: str,
+        document_ref: str,
+        filename: str,
+        media_type: str,
+        options: dict[str, object] | None,
+        status: JobStatus,
+        result: object | None,
+        error: object | None,
+        created_at: datetime,
+        updated_at: datetime,
+        history: tuple[JobStatus, ...] | None = None,
+    ) -> "Job":
+        """Rebuild a stored Job without creating a new logical Job.
+
+        Meant for repositories. It is not a state transition: new
+        transitions still go through start(), complete() and fail().
+        """
+        status = JobStatus(status)
+
+        if (result is not None) != (status == JobStatus.DONE):
+            raise ValueError("Only a done Job has a result")
+        if (error is not None) != (status == JobStatus.FAILED):
+            raise ValueError("Only a failed Job has an error")
+
+        job = cls(operation, document_ref, filename, media_type, options)
+        job.id = id
+        job._status = status
+        job._result = deepcopy(result)
+        job._error = deepcopy(error)
+        job.created_at = created_at
+        job.updated_at = updated_at
+        job._history = list(history) if history else [status]
+        return job
+
     @property
     def status(self) -> JobStatus:
         with self._lock:
@@ -121,47 +160,3 @@ class Job:
                     "details": [],
                 })
 
-    @classmethod
-    def restore(
-        cls,
-        *,
-        job_id: str,
-        operation: str,
-        document_ref: str,
-        filename: str,
-        media_type: str,
-        options: dict[str, object],
-        status: JobStatus,
-        result: object | None = None,
-        error: object | None = None,
-        created_at: datetime,
-        updated_at: datetime,
-        history: list[JobStatus] | tuple[JobStatus, ...] | None = None,
-    ) -> "Job":
-        """Rebuild a Job from stored data without creating a new one.
-
-        Used by repository implementations when loading persisted Jobs
-        (e.g. from SQLite). Unlike __init__, this restores the original
-        identifier, status, timestamps, result, error and history.
-        The stored data is trusted as-is; no transitions are performed.
-        """
-        job = cls.__new__(cls)
-        job.id = job_id
-        job._lock = RLock()
-        job.operation = operation
-        job.document_ref = document_ref
-        job.filename = filename
-        job.media_type = media_type
-        job.options = dict(options)
-
-        job._status = JobStatus(status)
-        job._result = deepcopy(result)
-        job._error = deepcopy(error)
-
-        job.created_at = created_at
-        job.updated_at = updated_at
-
-        job._history = (
-            [JobStatus(s) for s in history] if history else [JobStatus(status)]
-        )
-        return job
