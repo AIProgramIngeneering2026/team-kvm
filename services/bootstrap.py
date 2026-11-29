@@ -1,0 +1,37 @@
+"""Wires JobService and JobRunner to the P3 core.
+
+Usage by the API layer::
+
+    service, runner = build_services(repository, storage_root)
+    runner.start()   # on application startup, before serving requests
+    runner.stop()    # on shutdown
+"""
+
+from pathlib import Path
+
+from core.dispatcher import Dispatcher
+from core.registry import ToolRegistry
+from core.tools.document_reader import LocalDocumentReader
+from core.tools.extract_text import ExtractTextTool
+from core.tools.text_statistics import TextStatisticsTool
+from repositories.contracts import JobRepositoryPort
+from services.job_runner import DEFAULT_TIMEOUT, JobRunner
+from services.job_service import JobService
+from services.storage import LocalDocumentStorage
+
+
+def build_services(
+    repository: JobRepositoryPort,
+    storage_root: str | Path,
+    timeout: float = DEFAULT_TIMEOUT,
+) -> tuple[JobService, JobRunner]:
+    storage = LocalDocumentStorage(storage_root)
+    reader = LocalDocumentReader(storage.root)
+
+    registry = ToolRegistry()
+    registry.register(ExtractTextTool(reader))
+    registry.register(TextStatisticsTool(reader))
+
+    runner = JobRunner(repository, Dispatcher(registry), timeout)
+    service = JobService(repository, storage, runner.enqueue)
+    return service, runner
