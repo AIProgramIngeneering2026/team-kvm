@@ -298,3 +298,28 @@ def test_copy_failure_preserves_job():
     assert job.status == JobStatus.RUNNING
     assert job.result is None
     assert job.history == history_before
+
+def test_restore_keeps_identity_and_state():
+    original = Job("extract_text", "documents/a", "a.txt", "text/plain")
+    original.start()
+
+    restored = Job.restore(
+        id=original.id,
+        operation=original.operation,
+        document_ref=original.document_ref,
+        filename=original.filename,
+        media_type=original.media_type,
+        options={},
+        status="running",
+        result=None,
+        error=None,
+        created_at=original.created_at,
+        updated_at=original.updated_at,
+    )
+
+    assert restored.id == original.id
+    assert restored.status == JobStatus.RUNNING
+    assert restored.created_at == original.created_at
+    assert restored.updated_at == original.updated_at
+    restored.complete({"text": "ok"})
+    assert restored.status == JobStatus.DONE
