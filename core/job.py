@@ -120,3 +120,48 @@ class Job:
                     "message": "Job execution was interrupted by a server restart.",
                     "details": [],
                 })
+
+    @classmethod
+    def restore(
+        cls,
+        *,
+        job_id: str,
+        operation: str,
+        document_ref: str,
+        filename: str,
+        media_type: str,
+        options: dict[str, object],
+        status: JobStatus,
+        result: object | None = None,
+        error: object | None = None,
+        created_at: datetime,
+        updated_at: datetime,
+        history: list[JobStatus] | tuple[JobStatus, ...] | None = None,
+    ) -> "Job":
+        """Rebuild a Job from stored data without creating a new one.
+
+        Used by repository implementations when loading persisted Jobs
+        (e.g. from SQLite). Unlike __init__, this restores the original
+        identifier, status, timestamps, result, error and history.
+        The stored data is trusted as-is; no transitions are performed.
+        """
+        job = cls.__new__(cls)
+        job.id = job_id
+        job._lock = RLock()
+        job.operation = operation
+        job.document_ref = document_ref
+        job.filename = filename
+        job.media_type = media_type
+        job.options = dict(options)
+
+        job._status = JobStatus(status)
+        job._result = deepcopy(result)
+        job._error = deepcopy(error)
+
+        job.created_at = created_at
+        job.updated_at = updated_at
+
+        job._history = (
+            [JobStatus(s) for s in history] if history else [JobStatus(status)]
+        )
+        return job

@@ -42,17 +42,25 @@ class Dispatcher:
     def __init__(self, registry: ToolRegistry):
         self._registry = registry
 
-    def dispatch(self, job: Job):
+    def dispatch(self, job: Job, on_started=None):
         """Execute the Job with the Tool registered for its operation.
 
         Returns the ToolResult (or an error result for an unexpected
         exception). Raises UnknownOperationError when no Tool is
         registered for ``job.operation``; the Job is not started then.
         Invalid Job state transitions are propagated from the Job itself.
+
+        ``on_started`` is an optional callback invoked after
+        ``job.start()`` but before ``tool.execute()``. JobRunner uses it
+        to persist the ``running`` state (see docs/p4-contracts.md).
+        If the callback raises, the Tool is never executed.
         """
         tool = self._registry.get(job.operation)
 
         job.start()
+
+        if on_started is not None:
+            on_started(job)
 
         try:
             result = tool.execute(_build_tool_input(job))
