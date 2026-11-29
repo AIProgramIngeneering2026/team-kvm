@@ -247,7 +247,7 @@ class SQLiteJobRepository:
             (row["id"],),
         ).fetchall()
         return Job.restore(
-            job_id=row["id"],
+            id=row["id"],
             operation=row["operation"],
             document_ref=row["document_ref"],
             filename=row["filename"],
