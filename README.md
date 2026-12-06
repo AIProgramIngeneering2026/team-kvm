@@ -89,3 +89,21 @@ python -m pip install -r requirements-dev.txt
 python -m pytest
 ```
 
+### Запуск тестов с покрытием
+
+Из корневой директории проекта:
+
+```bash
+python -m pytest --cov=api --cov=core --cov=services --cov=repositories --cov-report=term-missing --cov-fail-under=90
+```
+
+Команда измеряет покрытие строк пакетов `api`, `core`, `services` и `repositories`. Если покрытие опускается ниже установленного порога 90%, команда завершается с ошибкой.
+
+Дополнительная диагностика покрытия ветвей (branch coverage):
+
+```bash
+python -m pytest --cov=api --cov=core --cov=services --cov=repositories --cov-branch --cov-report=term-missing
+```
+
+Тот же набор проверок запускается автоматически в CI (GitHub Actions) при каждом Pull Request в `main`.
+
