@@ -655,7 +655,10 @@ def test_gap_symlink_leading_outside_storage_is_rejected(tmp_path):
     root = tmp_path / "root"
     root.mkdir()
     (tmp_path / "secret").write_text("secret")
-    (root / "link").symlink_to(tmp_path / "secret")
+    try:
+        (root / "link").symlink_to(tmp_path / "secret")
+    except OSError:
+        pytest.skip("создание симлинков недоступно на этой машине")
 
     with pytest.raises(DocumentReadError) as exc_info:
         LocalDocumentReader(root).read("link")
