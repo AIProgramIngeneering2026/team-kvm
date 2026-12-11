@@ -43,10 +43,18 @@ class Dispatcher:
     def __init__(self, registry: ToolRegistry):
         self._registry = registry
 
-
-
     def dispatch(self, job: Job, on_started: Callable[[], None] | None = None):
-        """Execute the Job with the Tool registered for its operation."""
+        """Execute the Job with the Tool registered for its operation.
+
+        ``on_started`` is called after ``job.start()`` and before the Tool
+        runs, so the caller can persist ``running``. If it raises, the Tool
+        is not executed and the exception is propagated.
+
+        Returns the ToolResult (or an error result for an unexpected
+        exception). Raises UnknownOperationError when no Tool is
+        registered for ``job.operation``; the Job is not started then.
+        Invalid Job state transitions are propagated from the Job itself.
+        """
         tool = self._registry.get(job.operation)
 
         job.start()
