@@ -43,18 +43,10 @@ class Dispatcher:
     def __init__(self, registry: ToolRegistry):
         self._registry = registry
 
+
+
     def dispatch(self, job: Job, on_started: Callable[[], None] | None = None):
-        """Execute the Job with the Tool registered for its operation.
-
-        ``on_started`` is called after ``job.start()`` and before the Tool
-        runs, so the caller can persist ``running``. If it raises, the Tool
-        is not executed and the exception is propagated.
-
-        Returns the ToolResult (or an error result for an unexpected
-        exception). Raises UnknownOperationError when no Tool is
-        registered for ``job.operation``; the Job is not started then.
-        Invalid Job state transitions are propagated from the Job itself.
-        """
+        """Execute the Job with the Tool registered for its operation."""
         tool = self._registry.get(job.operation)
 
         job.start()
@@ -63,6 +55,22 @@ class Dispatcher:
 
         try:
             result = tool.execute(_build_tool_input(job))
+
+            # Validate the result without requiring a concrete ToolResult class.
+            if not isinstance(result.ok, bool):
+                raise ValueError("Tool result 'ok' must be a boolean")
+
+            if result.ok:
+                if result.data is None or result.error is not None:
+                    raise ValueError("Malformed successful Tool result")
+                job.complete(result.data)
+            else:
+                if result.data is not None or result.error is None:
+                    raise ValueError("Malformed failed Tool result")
+                job.fail(result.error)
+
+            return result
+
         except Exception as exc:
             error = {
                 "code": "INTERNAL_ERROR",
@@ -71,10 +79,3 @@ class Dispatcher:
             }
             job.fail(error)
             return SimpleNamespace(ok=False, data=None, error=error)
-
-        if result.ok:
-            job.complete(result.data)
-        else:
-            job.fail(result.error)
-
-        return result

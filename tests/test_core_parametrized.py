@@ -703,11 +703,6 @@ def test_gap_concurrent_complete_and_fail_exactly_one_wins():
         assert (job.result is None) != (job.error is None)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Known defect: Dispatcher leaves the Job in 'running' when a Tool "
-    "returns a malformed result (see docs/ai-test-gap-analysis.md, G-01)",
-)
 @pytest.mark.parametrize(
     "malformed",
     [
@@ -728,3 +723,4 @@ def test_gap_malformed_tool_result_must_not_leave_job_running(malformed):
         pass
 
     assert job.status == JobStatus.FAILED
+    assert job.error["code"] == "INTERNAL_ERROR"
