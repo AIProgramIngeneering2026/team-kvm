@@ -63,6 +63,22 @@ class Dispatcher:
 
         try:
             result = tool.execute(_build_tool_input(job))
+
+            # Validate the result without requiring a concrete ToolResult class.
+            if not isinstance(result.ok, bool):
+                raise ValueError("Tool result 'ok' must be a boolean")
+
+            if result.ok:
+                if result.data is None or result.error is not None:
+                    raise ValueError("Malformed successful Tool result")
+                job.complete(result.data)
+            else:
+                if result.data is not None or result.error is None:
+                    raise ValueError("Malformed failed Tool result")
+                job.fail(result.error)
+
+            return result
+
         except Exception as exc:
             error = {
                 "code": "INTERNAL_ERROR",
@@ -71,10 +87,3 @@ class Dispatcher:
             }
             job.fail(error)
             return SimpleNamespace(ok=False, data=None, error=error)
-
-        if result.ok:
-            job.complete(result.data)
-        else:
-            job.fail(result.error)
-
-        return result
