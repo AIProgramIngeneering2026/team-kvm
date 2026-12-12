@@ -25,7 +25,7 @@ from services.storage import LocalDocumentStorage
 
 logger = logging.getLogger(__name__)
 
-OPERATIONS = ("extract_text", "text_statistics")
+OPERATIONS = ("extract_text", "text_statistics", "detect_language")
 MAX_FILE_SIZE = 10 * 1024 * 1024
 MAX_LIMIT = 100
 _IDEMPOTENCY_KEY = re.compile(r"[\x21-\x7E]{1,255}")
@@ -61,7 +61,10 @@ def _unsupported(issue: str) -> ServiceError:
 
 def _check_operation(operation: str) -> None:
     if operation not in OPERATIONS:
-        raise _invalid("operation", "Value must be extract_text or text_statistics.")
+        raise _invalid(
+            "operation",
+            "Value must be extract_text, text_statistics or detect_language.",
+        )
 
 
 def _check_format(media_type: str, content: bytes) -> str:

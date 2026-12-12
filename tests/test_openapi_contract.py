@@ -178,7 +178,16 @@ def test_processing_error_schema_matches_p2_fields_and_codes():
     expected = p2["components"]["schemas"]["ProcessingError"]
     actual = runtime["components"]["schemas"]["ProcessingErrorResponse"]
     assert set(actual["required"]) == set(expected["required"])
-    assert actual["properties"]["code"]["enum"] == expected["properties"]["code"]["enum"]
+    p2_codes = expected["properties"]["code"]["enum"]
+    runtime_codes = actual["properties"]["code"]["enum"]
+
+    p6_codes = [
+        "EXTERNAL_CONTRACT_ERROR",
+        "EXTERNAL_TIMEOUT",
+        "EXTERNAL_UNAVAILABLE",
+    ]
+
+    assert runtime_codes == p2_codes + p6_codes
     assert actual["additionalProperties"] is False
 
 

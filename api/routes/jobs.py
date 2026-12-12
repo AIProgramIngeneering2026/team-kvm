@@ -76,7 +76,7 @@ MAX_FILE_SIZE = 10 * 1024 * 1024
 async def create_job(
     response: Response,
     file: UploadFile = File(...),
-    operation: Literal["extract_text", "text_statistics"] = Form(...),
+    operation: Literal["extract_text", "text_statistics", "detect_language"] = Form(...),
     idempotency_key: str | None = Header(
         default=None,
         alias="Idempotency-Key",
@@ -140,7 +140,7 @@ async def create_job(
 )
 def list_jobs(
     status: JobStatus | None = None,
-    operation: Literal["extract_text", "text_statistics"] | None = None,
+    operation: Literal["extract_text", "text_statistics", "detect_language"] | None = None,
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     client_id: str = Depends(get_client_id),

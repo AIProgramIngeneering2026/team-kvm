@@ -8,6 +8,7 @@ Usage by the API layer::
 """
 
 from pathlib import Path
+import os
 
 from core.dispatcher import Dispatcher
 from core.registry import ToolRegistry
@@ -31,6 +32,21 @@ def build_services(
     registry = ToolRegistry()
     registry.register(ExtractTextTool(reader))
     registry.register(TextStatisticsTool(reader))
+
+    endpoint_url = os.getenv("LANGUAGE_DETECT_URL")
+
+    if endpoint_url:
+        from core.tools.detect_language import DetectLanguageTool
+        from integrations.language_adapter import LanguageDetectionAdapter
+        from integrations.libretranslate_client import LibreTranslateHttpClient
+
+        client = LibreTranslateHttpClient(
+            endpoint_url=endpoint_url,
+            api_key=os.getenv("LANGUAGE_DETECT_API_KEY"),
+        )
+
+        adapter = LanguageDetectionAdapter(client)
+        registry.register(DetectLanguageTool(reader, adapter))
 
     runner = JobRunner(repository, Dispatcher(registry), timeout)
     service = JobService(repository, storage, runner.enqueue)
