@@ -107,3 +107,13 @@ python -m pytest --cov=api --cov=core --cov=services --cov=repositories --cov-br
 
 Тот же набор проверок запускается автоматически в CI (GitHub Actions) при каждом Pull Request в `main`.
 
+### Тесты внешней интеграции (LibreTranslate)
+
+Тесты внешней интеграции обращаются только к локальному управляемому fake-сервису (`tests/fakes/libretranslate_fake.py`) — интернет и API-ключи не нужны, всё работает из чистого клона:
+
+```bash
+python -m pytest -k language
+```
+
+Эта команда запускается и в CI вместе с общим набором тестов.
+
