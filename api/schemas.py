@@ -26,6 +26,9 @@ class ProcessingErrorResponse(BaseModel):
         "WORKER_INTERRUPTED",
         "INTERNAL_ERROR",
         "PROCESSING_TIMEOUT",
+        "EXTERNAL_CONTRACT_ERROR",
+        "EXTERNAL_TIMEOUT",
+        "EXTERNAL_UNAVAILABLE",
     ]
     message: str
     details: list[ErrorDetailResponse]
@@ -35,7 +38,7 @@ class JobResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
-    operation: Literal["extract_text", "text_statistics"]
+    operation: Literal["extract_text", "text_statistics", "detect_language"]
     status: JobStatus
     filename: str
     created_at: datetime
@@ -83,14 +86,24 @@ class TextStatisticsDataResponse(BaseModel):
     page_count: int | None = Field(ge=1)
 
 
+class DetectLanguageDataResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    language: str = Field(min_length=1)
+    confidence: float = Field(ge=0, le=100, allow_inf_nan=False)
+
 
 class JobResultResponse(BaseModel):
     """Результат успешно выполненного задания."""
 
     job_id: UUID
     status: Literal["done"]
-    operation: Literal["extract_text", "text_statistics"]
-    result: ExtractTextDataResponse | TextStatisticsDataResponse
+    operation: Literal["extract_text", "text_statistics", "detect_language"]
+    result: (
+        ExtractTextDataResponse
+        | TextStatisticsDataResponse
+        | DetectLanguageDataResponse
+    )
 
     @model_validator(mode="after")
     def validate_result_operation(self):
@@ -106,6 +119,12 @@ class JobResultResponse(BaseModel):
             if not isinstance(self.result, TextStatisticsDataResponse):
                 raise ValueError(
                     "Operation text_statistics requires TextStatisticsDataResponse."
+                )
+
+        if self.operation == "detect_language":
+            if not isinstance(self.result, DetectLanguageDataResponse):
+                raise ValueError(
+                    "Operation detect_language requires DetectLanguageDataResponse."
                 )
 
         return self

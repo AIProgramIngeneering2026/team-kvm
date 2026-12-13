@@ -16,6 +16,9 @@ PROCESSING_ERROR_MESSAGES = {
     "WORKER_INTERRUPTED": "Document processing was interrupted.",
     "INTERNAL_ERROR": "Document processing failed.",
     "PROCESSING_TIMEOUT": "Document processing timed out.",
+    "EXTERNAL_CONTRACT_ERROR": "External language service returned an invalid response.",
+    "EXTERNAL_TIMEOUT": "External language service timed out.",
+    "EXTERNAL_UNAVAILABLE": "External language service is unavailable.",
 }
 
 SAFE_STORED_MESSAGES = {
@@ -55,7 +58,10 @@ def public_processing_error(stored: Any) -> dict[str, Any]:
 
     stored_message = raw.get("message")
     message = PROCESSING_ERROR_MESSAGES[code]
-    if isinstance(stored_message, str) and stored_message in SAFE_STORED_MESSAGES[code]:
+    if (
+        isinstance(stored_message, str)
+        and stored_message in SAFE_STORED_MESSAGES.get(code, frozenset())
+    ):
         message = stored_message
 
     safe_pairs = SAFE_ERROR_DETAILS.get(code, frozenset())
