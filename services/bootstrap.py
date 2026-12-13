@@ -7,18 +7,24 @@ Usage by the API layer::
     runner.stop()    # on shutdown
 """
 
-from pathlib import Path
 import os
+from pathlib import Path
 
 from core.dispatcher import Dispatcher
 from core.registry import ToolRegistry
+from core.tools.detect_language import DetectLanguageTool
 from core.tools.document_reader import LocalDocumentReader
 from core.tools.extract_text import ExtractTextTool
 from core.tools.text_statistics import TextStatisticsTool
+from integrations.language_adapter import LanguageDetectionAdapter
+from integrations.libretranslate_client import LibreTranslateHttpClient
 from repositories.contracts import JobRepositoryPort
 from services.job_runner import DEFAULT_TIMEOUT, JobRunner
 from services.job_service import JobService
 from services.storage import LocalDocumentStorage
+
+
+DEFAULT_LANGUAGE_DETECT_URL = "http://127.0.0.1:5000/detect"
 
 
 def build_services(
@@ -33,21 +39,20 @@ def build_services(
     registry.register(ExtractTextTool(reader))
     registry.register(TextStatisticsTool(reader))
 
-    endpoint_url = os.getenv("LANGUAGE_DETECT_URL")
+    endpoint_url = os.getenv(
+        "LANGUAGE_DETECT_URL",
+        DEFAULT_LANGUAGE_DETECT_URL,
+    )
 
-    if endpoint_url:
-        from core.tools.detect_language import DetectLanguageTool
-        from integrations.language_adapter import LanguageDetectionAdapter
-        from integrations.libretranslate_client import LibreTranslateHttpClient
+    client = LibreTranslateHttpClient(
+        endpoint_url=endpoint_url,
+        api_key=os.getenv("LANGUAGE_DETECT_API_KEY"),
+    )
 
-        client = LibreTranslateHttpClient(
-            endpoint_url=endpoint_url,
-            api_key=os.getenv("LANGUAGE_DETECT_API_KEY"),
-        )
-
-        adapter = LanguageDetectionAdapter(client)
-        registry.register(DetectLanguageTool(reader, adapter))
+    adapter = LanguageDetectionAdapter(client)
+    registry.register(DetectLanguageTool(reader, adapter))
 
     runner = JobRunner(repository, Dispatcher(registry), timeout)
     service = JobService(repository, storage, runner.enqueue)
+
     return service, runner
