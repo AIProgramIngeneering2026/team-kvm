@@ -10,10 +10,13 @@ from api.routes.jobs import router as jobs_router
 from repositories.migrations import current_version
 from repositories.sqlite_job_repository import SQLiteJobRepository
 from services.bootstrap import build_services
+from services.observability import configure_logging
 
 
 @asynccontextmanager
 async def services_lifespan(app: FastAPI):
+    configure_logging()
+    
     db_path = Path(os.getenv("JOB_DB_PATH", "storage/jobs.sqlite3"))
     storage_root = Path(os.getenv("JOB_STORAGE_ROOT", "storage"))
 

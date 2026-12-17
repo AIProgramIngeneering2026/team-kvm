@@ -18,8 +18,8 @@ from core.errors import UnknownOperationError
 from core.job import Job, JobStatus
 from repositories.contracts import ConcurrentJobUpdateError, JobRepositoryPort
 from services.job_copy import copy_job
+from services.observability import log_event
 
-logger = logging.getLogger(__name__)
 
 DEFAULT_TIMEOUT = 60.0
 _STOP = object()
@@ -106,7 +106,14 @@ class JobRunner:
                     self.run(item)
             except Exception:
                 # The worker must survive; the Job is recovered on restart.
-                logger.exception("Job %s was not finished", item.id)
+                log_event(
+                    "job.execution_error",
+                    level=logging.ERROR,
+                    job_id=item.id,
+                    operation=item.operation,
+                    outcome="interrupted",
+                    error_code="INTERNAL_ERROR",
+                )
             finally:
                 self._queue.task_done()
 
@@ -126,9 +133,14 @@ class JobRunner:
             with lock:
                 if abandoned.is_set():
                     raise TimeoutError("Job was abandoned before it started")
-                self._repository.save_transition(
-                    job=copy_job(working), expected_status=JobStatus.CREATED
-                )
+
+                if not self._save(
+                    copy_job(working), JobStatus.CREATED
+                ):
+                    raise ConcurrentJobUpdateError(
+                        "Job is already being handled"
+                    )
+
                 running.append(copy_job(working))
 
         def execute() -> None:
@@ -151,6 +163,15 @@ class JobRunner:
                     running[0],
                     _error("PROCESSING_TIMEOUT", "Processing took too long."),
                 )
+            else:
+                log_event(
+                    "job.not_started",
+                    level=logging.WARNING,
+                    job_id=job.id,
+                    operation=job.operation,
+                    outcome="not_started",
+                    error_code="PROCESSING_TIMEOUT",
+                )
             return
 
         if failure:
@@ -160,9 +181,7 @@ class JobRunner:
         if working.status == JobStatus.FAILED and (
             _code(working) == "INTERNAL_ERROR"
         ):
-            # The Dispatcher puts the exception text into the message; keep it
-            # in the log only, the client gets a neutral one.
-            logger.error("Job %s: %s", job.id, working.error["message"])
+            # Do not expose unexpected exception messages to clients or logs.
             self._fail(running[0], _INTERNAL_ERROR)
             return
 
@@ -172,30 +191,94 @@ class JobRunner:
         self, job: Job, running: list[Job], exc: BaseException
     ) -> None:
         if isinstance(exc, ConcurrentJobUpdateError):
-            logger.info("Job %s is already being handled", job.id)
+            return
+
         elif isinstance(exc, UnknownOperationError):
             # No Tool: the Job still has to leave `created` legally.
             started = copy_job(job)
             started.start()
-            self._save(started, JobStatus.CREATED)
-            self._fail(started, _INTERNAL_ERROR)
+
+            if self._save(started, JobStatus.CREATED):
+                self._fail(started, _INTERNAL_ERROR)
+
         elif running:
-            logger.error("Job %s failed", job.id, exc_info=exc)
             self._fail(running[0], _INTERNAL_ERROR)
+
         else:
             # `running` was not saved, so the Tool did not run.
-            logger.error("Job %s was not started", job.id, exc_info=exc)
+            log_event(
+                "job.not_started",
+                level=logging.ERROR,
+                job_id=job.id,
+                operation=job.operation,
+                outcome="not_started",
+                error_code="INTERNAL_ERROR",
+            )
 
     def _fail(self, running_job: Job, error: dict[str, object]) -> None:
         failed = copy_job(running_job)
         failed.fail(error)
         self._save(failed, JobStatus.RUNNING)
 
-    def _save(self, job: Job, expected_status: JobStatus) -> None:
+    def _save(self, job: Job, expected_status: JobStatus) -> bool:
         try:
-            self._repository.save_transition(job=job, expected_status=expected_status)
+            self._repository.save_transition(
+                job=job,
+                expected_status=expected_status,
+            )
         except ConcurrentJobUpdateError:
-            logger.warning("Job %s changed meanwhile; outcome dropped", job.id)
+            log_event(
+                "job.transition_conflict",
+                level=logging.WARNING,
+                job_id=job.id,
+                operation=job.operation,
+                outcome="discarded",
+                error_code="CONCURRENT_UPDATE",
+            )
+            return False
+
+        except Exception:
+            log_event(
+                "job.persistence_error",
+                level=logging.ERROR,
+                job_id=job.id,
+                operation=job.operation,
+                outcome="not_persisted",
+                error_code="PERSISTENCE_ERROR",
+            )
+            raise
+
+        self._log_transition(job)
+        return True
+
+    @staticmethod
+    def _log_transition(job: Job) -> None:
+        """Log a state transition only after successful persistence."""
+        if job.status == JobStatus.RUNNING:
+            log_event(
+                "job.started",
+                job_id=job.id,
+                operation=job.operation,
+                outcome="running",
+            )
+
+        elif job.status == JobStatus.DONE:
+            log_event(
+                "job.finished",
+                job_id=job.id,
+                operation=job.operation,
+                outcome="done",
+            )
+
+        elif job.status == JobStatus.FAILED:
+            log_event(
+                "job.failed",
+                level=logging.ERROR,
+                job_id=job.id,
+                operation=job.operation,
+                outcome="failed",
+                error_code=_code(job),
+            )
 
 
 def _code(job: Job) -> str | None:
