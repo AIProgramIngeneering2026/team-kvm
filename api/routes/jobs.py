@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from api.processing_errors import public_processing_error
+from services.observability import log_event
 
 from api.dependencies import get_client_id, get_job_service
 from api.schemas import (
@@ -120,6 +121,13 @@ async def create_job(
         response.status_code = 200
         response.headers["Idempotency-Replayed"] = "true"
 
+    log_event(
+        "job.replayed" if outcome.replayed else "job.created",
+        job_id=outcome.job.id,
+        operation=outcome.job.operation,
+        outcome="replayed" if outcome.replayed else "created",
+    )
+
     return JobResponse.model_validate(outcome.job)
 
 
@@ -198,6 +206,13 @@ def get_job(
         job_id=str(job_id),
     )
 
+    log_event(
+        "job.status_requested",
+        job_id=job.id,
+        operation=job.operation,
+        outcome=job.status.value,
+    )
+
     return JobResponse.model_validate(job)
 
 
@@ -238,6 +253,13 @@ def get_job_result(
     job = job_service.get_job(
         client_id=client_id,
         job_id=str(job_id),
+    )
+
+    log_event(
+        "job.result_requested",
+        job_id=job.id,
+        operation=job.operation,
+        outcome=job.status.value,
     )
 
     if job.status == JobStatus.DONE:

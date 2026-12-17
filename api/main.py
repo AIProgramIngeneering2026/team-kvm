@@ -10,35 +10,48 @@ from api.routes.jobs import router as jobs_router
 from repositories.migrations import current_version
 from repositories.sqlite_job_repository import SQLiteJobRepository
 from services.bootstrap import build_services
-from services.observability import configure_logging
+from services.observability import logging_scope
+from api.middleware import CorrelationMiddleware
 
 
 @asynccontextmanager
 async def services_lifespan(app: FastAPI):
-    configure_logging()
-    
-    db_path = Path(os.getenv("JOB_DB_PATH", "storage/jobs.sqlite3"))
-    storage_root = Path(os.getenv("JOB_STORAGE_ROOT", "storage"))
-
-    if not db_path.is_file() or current_version(db_path) < 1:
-        raise RuntimeError(
-            f"Database is not migrated: {db_path}. "
-            f"Run: python -m repositories.migrations {db_path}"
+    with logging_scope():
+        db_path = Path(
+            os.getenv("JOB_DB_PATH", "storage/jobs.sqlite3")
+        )
+        storage_root = Path(
+            os.getenv("JOB_STORAGE_ROOT", "storage")
         )
 
-    repository = SQLiteJobRepository(db_path)
-    runner = None
-    try:
-        service, runner = build_services(repository, storage_root)
-        app.state.job_service = service
-        runner.start()
-        yield
-    finally:
-        if runner is not None:
-            runner.stop()
-        if hasattr(app.state, "job_service"):
-            del app.state.job_service
-        repository.close()
+        if not db_path.is_file() or current_version(db_path) < 1:
+            raise RuntimeError(
+                f"Database is not migrated: {db_path}. "
+                f"Run: python -m repositories.migrations {db_path}"
+            )
+
+        repository = SQLiteJobRepository(db_path)
+        runner = None
+
+        try:
+            service, runner = build_services(
+                repository,
+                storage_root,
+            )
+
+            app.state.job_service = service
+
+            runner.start()
+            yield
+
+        finally:
+            if runner is not None:
+                runner.stop()
+
+            if hasattr(app.state, "job_service"):
+                del app.state.job_service
+
+            repository.close()
 
 
 def create_app(*, enable_services: bool = True) -> FastAPI:
@@ -51,6 +64,8 @@ def create_app(*, enable_services: bool = True) -> FastAPI:
 
     app.include_router(jobs_router, prefix="/api/v1")
     register_exception_handlers(app)
+
+    app.add_middleware(CorrelationMiddleware)
 
     def custom_openapi() -> dict:
         if app.openapi_schema is not None:

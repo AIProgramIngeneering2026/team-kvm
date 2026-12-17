@@ -19,10 +19,22 @@ from core.job import Job, JobStatus
 from repositories.contracts import ConcurrentJobUpdateError, JobRepositoryPort
 from services.job_copy import copy_job
 from services.observability import log_event
+from services.correlation import (
+    correlation_id_var,
+    get_correlation_id,
+)
+from contextvars import copy_context
+from dataclasses import dataclass
 
 
 DEFAULT_TIMEOUT = 60.0
 _STOP = object()
+
+
+@dataclass(frozen=True, slots=True)
+class _QueuedJob:
+    job: Job
+    correlation_id: str | None
 
 
 def _error(code: str, message: str) -> dict[str, object]:
@@ -90,32 +102,52 @@ class JobRunner:
     # ---- execution -------------------------------------------------------
 
     def enqueue(self, job: Job) -> None:
-        self._queue.put(copy_job(job))
+        self._queue.put(
+            _QueuedJob(
+                job=copy_job(job),
+                correlation_id=get_correlation_id(),
+            )
+        )
 
     def wait_idle(self) -> None:
         """Block until every queued Job has been processed."""
         self._queue.join()
 
+
     def _work(self) -> None:
         while True:
             item = self._queue.get()
+
             try:
                 if item is _STOP:
                     return
+
                 if not self._stopping.is_set():
-                    self.run(item)
-            except Exception:
-                # The worker must survive; the Job is recovered on restart.
-                log_event(
-                    "job.execution_error",
-                    level=logging.ERROR,
-                    job_id=item.id,
-                    operation=item.operation,
-                    outcome="interrupted",
-                    error_code="INTERNAL_ERROR",
-                )
+                    token = correlation_id_var.set(
+                        item.correlation_id
+                    )
+
+                    try:
+                        self.run(item.job)
+
+                    except Exception:
+                        # The worker must survive; the Job is
+                        # recovered on restart.
+                        log_event(
+                            "job.execution_error",
+                            level=logging.ERROR,
+                            job_id=item.job.id,
+                            operation=item.job.operation,
+                            outcome="interrupted",
+                            error_code="INTERNAL_ERROR",
+                        )
+
+                    finally:
+                        correlation_id_var.reset(token)
+
             finally:
                 self._queue.task_done()
+
 
     def run(self, job: Job) -> None:
         """Execute one ``created`` Job and persist every transition."""
@@ -151,7 +183,13 @@ class JobRunner:
 
         # A separate thread so that a hanging Tool can be abandoned. Python
         # cannot kill it, but its outcome is never saved.
-        thread = threading.Thread(target=execute, name=f"job-{job.id}", daemon=True)
+        context = copy_context()
+        thread = threading.Thread(
+            target=context.run,
+            args=(execute,),
+            name=f"job-{job.id}",
+            daemon=True,
+        )
         thread.start()
         thread.join(self._timeout)
 

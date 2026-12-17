@@ -132,3 +132,58 @@ def test_configure_logging_in_current_process(
     assert event["event"] == "job.finished"
     assert event["job_id"] == "test-job"
     assert event["outcome"] == "done"
+
+
+def test_logging_scope_restores_configuration():
+    import logging
+
+    from services.observability import (
+        logging_scope,
+        logger,
+    )
+
+    previous_handlers = tuple(logger.handlers)
+    previous_level = logger.level
+    previous_propagate = logger.propagate
+
+    for _ in range(2):
+        with logging_scope():
+            assert logger.level == logging.INFO
+            assert logger.propagate is False
+
+            handlers = [
+                handler
+                for handler in logger.handlers
+                if getattr(
+                    handler,
+                    "_team_kvm_json",
+                    False,
+                )
+            ]
+
+            assert len(handlers) == 1
+
+        assert tuple(logger.handlers) == previous_handlers
+        assert logger.level == previous_level
+        assert logger.propagate == previous_propagate
+
+
+def test_logging_scope_restores_after_exception():
+    import pytest
+
+    from services.observability import (
+        logging_scope,
+        logger,
+    )
+
+    previous_handlers = tuple(logger.handlers)
+    previous_level = logger.level
+    previous_propagate = logger.propagate
+
+    with pytest.raises(RuntimeError, match="startup failed"):
+        with logging_scope():
+            raise RuntimeError("startup failed")
+
+    assert tuple(logger.handlers) == previous_handlers
+    assert logger.level == previous_level
+    assert logger.propagate == previous_propagate

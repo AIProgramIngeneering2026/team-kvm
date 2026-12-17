@@ -22,8 +22,7 @@ from services.contracts import (
 )
 from services.job_copy import json_error
 from services.storage import LocalDocumentStorage
-
-logger = logging.getLogger(__name__)
+from services.observability import log_event
 
 OPERATIONS = ("extract_text", "text_statistics", "detect_language")
 MAX_FILE_SIZE = 10 * 1024 * 1024
@@ -212,12 +211,24 @@ class JobService:
         try:
             self._storage.delete(document_ref)
         except OSError:
-            logger.warning("Could not delete unused document %s", document_ref)
+            log_event(
+                "document.cleanup_failed",
+                level=logging.WARNING,
+                outcome="not_deleted",
+                error_code="STORAGE_ERROR",
+            )
 
     def _submit(self, job: Job) -> None:
-        # The Job is already committed: if queueing fails it stays `created`
-        # and is picked up by recovery on the next start.
+        # The Job is already committed: if queueing fails it stays
+        # `created` and is picked up by recovery on the next start.
         try:
             self._enqueue(job)
         except Exception:
-            logger.exception("Could not queue Job %s", job.id)
+            log_event(
+                "job.enqueue_failed",
+                level=logging.ERROR,
+                job_id=job.id,
+                operation=job.operation,
+                outcome="not_queued",
+                error_code="QUEUE_ERROR",
+            )
