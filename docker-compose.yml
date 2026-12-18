@@ -1,0 +1,33 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+      POSTGRES_DB: ${POSTGRES_DB:-docflow}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-changeme}@db:5432/${POSTGRES_DB:-docflow}
+      API_CLIENT_KEYS_JSON: '${API_CLIENT_KEYS_JSON:-{"dev-key": "client-dev"}}'
+      JOB_STORAGE_ROOT: /data
+      LANGUAGE_DETECT_URL: ${LANGUAGE_DETECT_URL:-http://127.0.0.1:5000/detect}
+    ports:
+      - "8000:8000"
+    volumes:
+      - documents:/data
+
+volumes:
+  pgdata:
+  documents:

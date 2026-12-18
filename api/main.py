@@ -14,16 +14,30 @@ from services.bootstrap import build_services
 
 @asynccontextmanager
 async def services_lifespan(app: FastAPI):
-    db_path = Path(os.getenv("JOB_DB_PATH", "storage/jobs.sqlite3"))
     storage_root = Path(os.getenv("JOB_STORAGE_ROOT", "storage"))
+    database_url = os.getenv("DATABASE_URL")
 
-    if not db_path.is_file() or current_version(db_path) < 1:
-        raise RuntimeError(
-            f"Database is not migrated: {db_path}. "
-            f"Run: python -m repositories.migrations {db_path}"
-        )
+    if database_url:
+        # PostgreSQL mode (P7, 7.4): schema must be migrated beforehand.
+        from repositories.migrations_pg import current_version as pg_version
+        from repositories.postgres_job_repository import PostgresJobRepository
 
-    repository = SQLiteJobRepository(db_path)
+        if pg_version(database_url) < 1:
+            raise RuntimeError(
+                "PostgreSQL database is not migrated. "
+                "Run: python -m repositories.migrations_pg <DATABASE_URL>"
+            )
+        repository = PostgresJobRepository(database_url)
+    else:
+        db_path = Path(os.getenv("JOB_DB_PATH", "storage/jobs.sqlite3"))
+
+        if not db_path.is_file() or current_version(db_path) < 1:
+            raise RuntimeError(
+                f"Database is not migrated: {db_path}. "
+                f"Run: python -m repositories.migrations {db_path}"
+            )
+
+        repository = SQLiteJobRepository(db_path)
     runner = None
     try:
         service, runner = build_services(repository, storage_root)

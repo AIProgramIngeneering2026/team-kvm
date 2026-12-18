@@ -117,3 +117,72 @@ python -m pytest -k language
 
 Эта команда запускается и в CI вместе с общим набором тестов.
 
+
+## PostgreSQL
+
+Приложение умеет работать с PostgreSQL вместо SQLite (контракт репозитория тот же). Режим выбирается переменной окружения `DATABASE_URL`:
+
+```bash
+# Применить миграции (обязательно перед первым запуском)
+python -m repositories.migrations_pg "postgresql://app:changeme@localhost:5432/docflow"
+
+# Запуск приложения с PostgreSQL
+set DATABASE_URL=postgresql://app:changeme@localhost:5432/docflow
+uvicorn api.main:app --host 0.0.0.0 --port 8000
+```
+
+Без `DATABASE_URL` приложение работает с SQLite, как раньше.
+
+### Перенос данных из SQLite в PostgreSQL
+
+```bash
+python -m repositories.pg_transfer storage/jobs.sqlite3 "postgresql://app:changeme@localhost:5432/docflow"
+```
+
+Переносятся Job, ключи идемпотентности и история состояний с сохранением идентификаторов, статусов, результатов и ошибок. Команда идемпотентна: повторный запуск пропускает уже перенесённые строки.
+
+Тесты PostgreSQL-репозитория включаются переменной `PG_TEST_DSN` (без неё пропускаются):
+
+```bash
+set PG_TEST_DSN=postgresql://app:postgres@localhost:5432/docflow_test
+python -m pytest tests/test_postgres_job_repository.py
+```
+
+## Запуск через Docker Compose
+
+Одна команда поднимает API и PostgreSQL из чистого клона (нужен только Docker):
+
+```bash
+copy .env.example .env
+docker compose up --build -d
+```
+
+При старте API автоматически применяет миграции PostgreSQL. Данные БД и документы сохраняются в Docker-томах (`pgdata`, `documents`).
+
+### Проверка готовности
+
+```bash
+docker compose ps
+curl http://localhost:8000/api/v1/jobs -H "X-API-Key: dev-key"
+```
+
+API готово, когда отвечает на запросы (для `detect_language` нужен доступный LibreTranslate, остальные операции работают без него).
+
+### Журналы
+
+```bash
+docker compose logs -f api
+```
+
+### Тесты внутри контейнера
+
+```bash
+docker compose exec api python -m pytest
+```
+
+### Остановка
+
+```bash
+docker compose down          # остановить, данные сохраняются
+docker compose down -v       # остановить и удалить данные
+```
