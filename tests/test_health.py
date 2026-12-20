@@ -111,6 +111,9 @@ def test_sqlite_readiness_follows_the_database_file(tmp_path, monkeypatch):
     assert present.status_code == 200
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="Windows locks open SQLite files"
+)
 def test_full_application_stays_alive_while_database_is_unavailable(
     tmp_path, monkeypatch
 ):
