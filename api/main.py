@@ -8,6 +8,7 @@ from fastapi.openapi.utils import get_openapi
 from api.errors import register_exception_handlers
 from api.health import router as health_router
 from api.middleware import CorrelationMiddleware
+from api.routes.advice import router as advice_router
 from api.routes.jobs import router as jobs_router
 from repositories.migrations import current_version
 from repositories.sqlite_job_repository import SQLiteJobRepository
@@ -69,6 +70,7 @@ def create_app(*, enable_services: bool = True) -> FastAPI:
     )
 
     app.include_router(jobs_router, prefix="/api/v1")
+    app.include_router(advice_router, prefix="/api/v1")
     app.include_router(health_router)
     register_exception_handlers(app)
 
