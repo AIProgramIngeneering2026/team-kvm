@@ -64,8 +64,8 @@ def test_migrations_apply_to_empty_database(tmp_path):
 
     applied = apply_migrations(path)
 
-    assert applied == [1]
-    assert current_version(path) == 1
+    assert applied == [1, 2]
+    assert current_version(path) == 2
 
     repo = SQLiteJobRepository(path)
     try:
@@ -77,7 +77,8 @@ def test_migrations_apply_to_empty_database(tmp_path):
         }
     finally:
         repo.close()
-    assert {"jobs", "idempotency_keys", "job_status_history", "schema_migrations"} <= tables
+    assert {"jobs", "idempotency_keys", "job_status_history", "advice",
+            "schema_migrations"} <= tables
 
 
 def test_migrations_are_idempotent(tmp_path):
@@ -85,7 +86,7 @@ def test_migrations_are_idempotent(tmp_path):
     apply_migrations(path)
 
     assert apply_migrations(path) == []
-    assert current_version(path) == 1
+    assert current_version(path) == 2
 
 
 # ---------------------------------------------------------------------
