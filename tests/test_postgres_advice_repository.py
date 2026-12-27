@@ -110,7 +110,8 @@ def test_decision_final_retry_and_conflict(repos):
             client_id=CLIENT, advice_id=advice.advice_id,
             decision=DecisionChoice.REJECTED, comment="Передумал.",
         )
-    assert caught.exception.code == "ADVICE_DECISION_CONFLICT"
+    assert caught.value.code == "ADVICE_DECISION_CONFLICT"
+
 
 
 def test_concurrent_opposite_decisions_single_winner(repos):
