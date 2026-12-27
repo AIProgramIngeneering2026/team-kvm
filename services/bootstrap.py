@@ -56,3 +56,29 @@ def build_services(
     service = JobService(repository, storage, runner.enqueue)
 
     return service, runner
+
+
+def build_advice_service(
+    job_service,
+    advice_repository,
+    agent=None,
+) -> "AdviceService":
+    """Wire AdviceService with the real agent adapter and repository (P8, 8.6).
+
+    ``job_service`` is the existing JobService, ``advice_repository`` the
+    SQLite or PostgreSQL implementation of AdviceRepositoryPort. The
+    agent adapter is created here unless a test passes its own. Events are
+    added by thin decorators.
+    """
+    from services.advice_agent import ToolAdviceAgent
+    from services.advice_observability import (
+        LoggingAdviceAgent,
+        LoggingAdviceRepository,
+    )
+    from services.advice_service import AdviceService
+
+    return AdviceService(
+        jobs=job_service,
+        repository=LoggingAdviceRepository(advice_repository),
+        agent=LoggingAdviceAgent(agent if agent is not None else ToolAdviceAgent()),
+    )
