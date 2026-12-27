@@ -198,3 +198,55 @@ docker compose down -v       # остановить и удалить данны
 
 Описание журналирования, ограничения и команды проверок:
 [Практика 7 — журналирование и связь событий](docs/p7-observability.md).
+
+## Рекомендации оператора (практика 8)
+
+Для завершённой Job `detect_language` (успешной или с ошибкой) оператор может запросить совет
+mock-агента `advise_job` и записать своё решение. Агент **только предлагает**: решение всегда
+принимает человек, совет не выполняется, Job не меняется и к LibreTranslate повторных обращений нет.
+Подробности: [план](docs/p8-plan.md), [контракт](docs/p8-contract.md).
+
+| Запрос | Результат |
+|---|---|
+| `POST /api/v1/jobs/{job_id}/advice` | `201` новый совет, `200` повтор |
+| `GET /api/v1/jobs/{job_id}/advice` | совет и решение, `404` если совета нет |
+| `POST /api/v1/advice/{advice_id}/decision` | запись `accepted` / `rejected` с комментарием |
+
+Агент видит только `operation`, `status` и `language` + `language_confidence` либо `error_code`.
+Ответ агента проверяется до сохранения: четыре поля, закрытый список действий, `confidence` от 0 до 1,
+каждый факт сверяется с исходными данными. Ожидание ограничено 1 с (`504 ADVICE_TIMEOUT`),
+недопустимый ответ даёт `502 ADVICE_INVALID_RESPONSE`, в обоих случаях ничего не сохраняется и анализ можно повторить.
+
+### Демонстрация
+
+Команды работают из чистого клона, без интернета и ключей: используется локальный fake LibreTranslate.
+
+```bash
+python -m tests.advice_demo unavailable   # Job завершилась ошибкой: совет check_provider
+python -m tests.advice_demo ok            # Job успешна: совет use_result
+python -m tests.advice_demo bad_payload   # нарушение контракта: совет check_contract
+```
+
+Каждая команда создаёт Job, запрашивает совет (дважды), записывает решение, проверяет, что Job и число
+обращений к fake не изменились, и печатает события. Код возврата `0`, если всё как ожидалось.
+
+### Тесты
+
+```bash
+python -m pytest tests/test_advise_job_tool.py tests/test_advice_agent.py tests/test_advice_integration.py -v
+python -m pytest        # весь набор, старые и новые тесты
+```
+
+### Журнал
+
+События `advice.created`, `advice.decided` и `advice.validation_failed` содержат `correlation_id`,
+`job_id`, `advice_id` (кроме отказа до сохранения), `outcome` и безопасные коды `error_code`/`reason`.
+Запрос анализа и запрос решения имеют разные `correlation_id`, связь идёт через `job_id` и `advice_id`.
+Комментарий оператора, текст совета, данные документа и ключи в журнал не попадают.
+
+### Обновление существующей базы
+
+Приложение требует миграции `0002` (таблицы советов). Для SQLite:
+`python -m repositories.migrations storage/jobs.sqlite3`, для PostgreSQL:
+`python -m repositories.migrations_pg "$DATABASE_URL"` (в Docker Compose миграции применяются при запуске).
+
