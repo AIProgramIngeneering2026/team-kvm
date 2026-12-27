@@ -113,6 +113,7 @@ def test_decision_final_retry_and_conflict(repos):
     assert caught.value.code == "ADVICE_DECISION_CONFLICT"
 
 
+
 def test_concurrent_opposite_decisions_single_winner(repos):
     jobs, repo = repos
     job = store_finished_job(jobs)

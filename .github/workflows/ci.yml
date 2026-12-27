@@ -41,4 +41,9 @@ jobs:
       - name: Run tests with coverage
         env:
           PG_TEST_DSN: postgresql://app:postgres@localhost:5432/docflow_test
-        run: python -m pytest --cov=api --cov=core --cov=services --cov=repositories --cov-report=term-missing --cov-fail-under=90
+        run: python -m pytest --cov=api --cov=core --cov=services --cov=repositories --cov=integrations --cov-report=term-missing --cov-fail-under=90
+
+      - name: Demonstration of the advice flow (P8)
+        run: |
+          python -m tests.advice_demo unavailable
+          python -m tests.advice_demo ok

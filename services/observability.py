@@ -57,6 +57,8 @@ def log_event(
     operation: str | None = None,
     outcome: str | None = None,
     error_code: str | None = None,
+    advice_id: str | None = None,
+    reason: str | None = None,
 ) -> None:
     record = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -71,6 +73,8 @@ def log_event(
         "operation": operation,
         "outcome": outcome,
         "error_code": error_code,
+        "advice_id": advice_id,
+        "reason": reason,
     }
 
     logger.log(
